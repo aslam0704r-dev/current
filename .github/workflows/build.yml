@@ -1,0 +1,47 @@
+name: Build apps
+on:
+  workflow_dispatch:
+  push:
+    paths: ['*.zip', '.github/workflows/build.yml']
+permissions: { contents: write }
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: unzip -q *.zip
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+      - name: Use your own signing key if you added one
+        env: { KEY: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" }
+        run: if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > streak/android/release.keystore; fi
+      - run: bash streak/android/build.sh
+        env:
+          BUILD_TOOLS: /usr/local/lib/android/sdk/build-tools/34.0.0
+          VERSION_CODE: "${{ github.run_number }}"
+          KEYSTORE_PASS: "${{ secrets.ANDROID_KEYSTORE_PASS || 'streaktracker' }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: streak/android/build/StreakTracker.apk }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: unzip -q *.zip
+        shell: bash
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install
+        working-directory: streak/desktop
+      - run: npm run dist
+        working-directory: streak/desktop
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: streak/desktop/dist/StreakTracker-Setup.exe }
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: gh release create "v${{ github.run_number }}" StreakTracker.apk StreakTracker-Setup.exe --repo "${{ github.repository }}" --title "Streak Tracker v${{ github.run_number }}" --notes "Windows installer and Android app"
+        env: { GH_TOKEN: "${{ github.token }}" }
