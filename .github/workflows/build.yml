@@ -27,8 +27,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - run: unzip -q *.zip
-        shell: bash
+      - run: Expand-Archive streak-tracker-offline.zip -DestinationPath .
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm install
